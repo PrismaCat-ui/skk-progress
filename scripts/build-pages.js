@@ -53,6 +53,15 @@ async function main() {
   await fsp.copyFile(path.join(ROOT, 'static', 'static-api.js'), path.join(OUT, 'assets', 'js', 'static-api.js'));
   await fsp.copyFile(path.join(ROOT, 'favicon.svg'), path.join(OUT, 'favicon.svg'));
 
+  const stamp = Date.now().toString(36);
+  const versionAssets = (html) => html
+    .replace(/href="\/assets\/fonts\/fonts\.css"/g, `href="/assets/fonts/fonts.css?v=${stamp}"`)
+    .replace(/href="\/assets\/css\/site\.css"/g, `href="/assets/css/site.css?v=${stamp}"`)
+    .replace(/href="\/assets\/css\/admin\.css"/g, `href="/assets/css/admin.css?v=${stamp}"`)
+    .replace(/src="\/assets\/js\/static-api\.js"/g, `src="/assets/js/static-api.js?v=${stamp}"`)
+    .replace(/src="\/assets\/js\/app\.js"/g, `src="/assets/js/app.js?v=${stamp}"`)
+    .replace(/src="\/assets\/js\/admin\.js"/g, `src="/assets/js/admin.js?v=${stamp}"`);
+
   // 2. index.html с готовыми мета-тегами
   const appScript = '<script src="/assets/js/app.js" defer></script>';
   let index = await fsp.readFile(path.join(ROOT, 'index.html'), 'utf8');
@@ -64,17 +73,17 @@ async function main() {
     .replace(/__OG_IMAGE__/g, () => esc(SITE_URL + '/assets/img/objects/ledovyj-dvorets.webp'));
   index = injectScript(index, '<script src="/assets/js/static-api.js"></script>', appScript);
   if (index.includes('__PAGE_') || index.includes('__OG_')) throw new Error('В index.html остались незаменённые токены');
-  await fsp.writeFile(path.join(OUT, 'index.html'), index, 'utf8');
 
   // 3. 404.html — тот же SPA для глубоких ссылок (GitHub Pages отдаёт его для любых неизвестных путей)
   const adminRedirect = '<script>if (/^\\/admin\\/?$/.test(location.pathname)) location.replace(\'/admin.html\' + location.hash);</script>';
   const notFound = index.replace('<script src="/assets/js/static-api.js"></script>', adminRedirect + '\n  <script src="/assets/js/static-api.js"></script>');
-  await fsp.writeFile(path.join(OUT, '404.html'), notFound, 'utf8');
+  await fsp.writeFile(path.join(OUT, 'index.html'), versionAssets(index), 'utf8');
+  await fsp.writeFile(path.join(OUT, '404.html'), versionAssets(notFound), 'utf8');
 
   // 4. admin.html (без пароля; в статической сборке подключаем демо-API)
   let admin = await fsp.readFile(path.join(ROOT, 'admin.html'), 'utf8');
   admin = injectScript(admin, '<script src="/assets/js/static-api.js"></script>', '<script src="/assets/js/admin.js" defer></script>');
-  await fsp.writeFile(path.join(OUT, 'admin.html'), admin, 'utf8');
+  await fsp.writeFile(path.join(OUT, 'admin.html'), versionAssets(admin), 'utf8');
 
   // 5. Данные
   const content = M.normalizeContent(defaults(), defaults());
