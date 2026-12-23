@@ -1,0 +1,10 @@
+.env
+node_modules/
+dist-pages/
+data/content.json
+data/applications.json
+data/uploads/
+data/*.tmp
+qa/shots/
+__pycache__/
+*.log
