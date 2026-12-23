@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startApp, call, login } = require('./helpers.js');
+const { startApp, call } = require('./helpers.js');
 
 const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
@@ -40,8 +40,7 @@ test('Обратная связь: приём, валидация и хране�
   assert.equal(created.data.ok, true);
   assert.match(created.data.publicId, /^PR-\d{6}-\d{4}$/);
 
-  const token = await login(s.base);
-  const state = await call(s.base, '/api/admin/state', { token });
+  const state = await call(s.base, '/api/admin/state');
   assert.equal(state.status, 200);
   assert.equal(state.data.applications.length, 1);
   const app = state.data.applications[0];
@@ -71,7 +70,7 @@ test('Обратная связь: приём, валидация и хране�
   // honeypot: ответ успешный, но запись не создаётся
   const bot = await call(s.base, '/api/applications', { method: 'POST', body: { ...valid, name: 'Бот', website: 'http://spam.example' } });
   assert.equal(bot.status, 201);
-  const state2 = await call(s.base, '/api/admin/state', { token });
+  const state2 = await call(s.base, '/api/admin/state');
   assert.equal(state2.data.applications.length, 1, 'заявка с заполненным honeypot не сохраняется');
   assert.equal(state2.data.applications[0].name, 'Ольга Иванова');
 });
@@ -95,41 +94,32 @@ test('Обратная связь: неверный Content-Type и лимит �
   assert.match(blocked.data.error, /Слишком много/);
 });
 
-test('Админ-панель: вход, сессия, выход', async (t) => {
+test('Админ-панель: доступ открыт без пароля', async (t) => {
   const s = await startApp();
   t.after(() => s.close());
 
-  const noAuth = await call(s.base, '/api/admin/state');
-  assert.equal(noAuth.status, 401);
-
-  const bad = await call(s.base, '/api/admin/login', { method: 'POST', body: { password: 'wrong' } });
-  assert.equal(bad.status, 401);
-  assert.equal(bad.data.ok, false);
-
-  const ok = await call(s.base, '/api/admin/login', { method: 'POST', body: { password: 'test-secret' } });
-  assert.equal(ok.status, 200);
-  assert.match(ok.data.token, /^[a-f0-9]{64}$/);
-  assert.equal(ok.data.meta.defaultPasswordInUse, false);
-  const token = ok.data.token;
-
-  const state = await call(s.base, '/api/admin/state', { token });
+  // состояние и метаданные доступны без токена
+  const state = await call(s.base, '/api/admin/state');
   assert.equal(state.status, 200);
+  assert.equal(state.data.ok, true);
+  assert.equal(state.data.meta.openAccess, true);
   assert.equal(state.data.meta.options.days.length, 7);
   assert.ok(state.data.meta.options.applicationStatuses.some((x) => x.id === 'new'));
-  assert.equal(JSON.stringify(state.data).includes('test-secret'), false, 'пароль не попадает в API');
-  assert.equal(JSON.stringify(state.data).includes(token), false, 'токен не дублируется в теле ответа');
+  assert.equal('defaultPasswordInUse' in state.data.meta, false);
+  assert.equal(state.text.includes('password'), false, 'в метаданных нет ничего о паролях');
 
-  await call(s.base, '/api/admin/logout', { method: 'POST', token });
-  const afterLogout = await call(s.base, '/api/admin/state', { token });
-  assert.equal(afterLogout.status, 401);
+  // маршрутов входа/выхода больше нет
+  const login = await call(s.base, '/api/admin/login', { method: 'POST', body: { password: 'progress-demo' } });
+  assert.equal(login.status, 404);
+  const logout = await call(s.base, '/api/admin/logout', { method: 'POST' });
+  assert.equal(logout.status, 404);
 });
 
 test('Контент: сохранение, версии, конфликт вкладок и перезапуск', async (t) => {
   const s = await startApp();
   t.after(() => s.close());
-  const token = await login(s.base);
 
-  const initial = (await call(s.base, '/api/admin/state', { token })).data;
+  const initial = (await call(s.base, '/api/admin/state')).data;
   const content = JSON.parse(JSON.stringify(initial.content));
   content.settings.name = 'МАУ СКК «Прогресс» (тест)';
   content.settings.vk = 'javascript:alert(1)';
@@ -138,7 +128,7 @@ test('Контент: сохранение, версии, конфликт вк�
   content.events.push({ title: 'Событие без даты', date: '2026-13-40', published: true });
   content.objects[1].gallery = ['javascript:x', '/uploads/photo.webp'];
 
-  const saved = await call(s.base, '/api/admin/content', { method: 'PUT', token, body: { baseVersion: initial.meta.version, content } });
+  const saved = await call(s.base, '/api/admin/content', { method: 'PUT', body: { baseVersion: initial.meta.version, content } });
   assert.equal(saved.status, 200);
   assert.equal(saved.data.version, initial.meta.version + 1);
   assert.equal(saved.data.content.settings.name, 'МАУ СКК «Прогресс» (тест)');
@@ -151,14 +141,14 @@ test('Контент: сохранение, версии, конфликт вк�
   assert.equal(added.pinned, false);
 
   // конфликт версий
-  const stale = await call(s.base, '/api/admin/content', { method: 'PUT', token, body: { baseVersion: initial.meta.version, content } });
+  const stale = await call(s.base, '/api/admin/content', { method: 'PUT', body: { baseVersion: initial.meta.version, content } });
   assert.equal(stale.status, 409);
   assert.equal(stale.data.ok, false);
   assert.equal(stale.data.content.settings.name, 'МАУ СКК «Прогресс» (тест)', 'при конфликте возвращается актуальный контент');
 
-  // без авторизации
-  const unauth = await call(s.base, '/api/admin/content', { method: 'PUT', body: { baseVersion: 2, content } });
-  assert.equal(unauth.status, 401);
+  // некорректное тело
+  const bad = await call(s.base, '/api/admin/content', { method: 'PUT', body: { baseVersion: saved.data.version, content: 'nope' } });
+  assert.equal(bad.status, 400);
 
   // перезапуск приложения с тем же каталогом данных
   await s.close();
@@ -173,26 +163,25 @@ test('Контент: сохранение, версии, конфликт вк�
 test('Обращения: статусы, заметки, удаление и CSV', async (t) => {
   const s = await startApp();
   t.after(() => s.close());
-  const token = await login(s.base);
 
   const mk = async (name, phone, message) => (await call(s.base, '/api/applications', { method: 'POST', body: { type: 'feedback', name, phone, message, consent: true } })).data.publicId;
   const p1 = await mk('Пётр Первый', '+79120000001', '=HYPERLINK("http://evil.example","клик")');
   const p2 = await mk('Анна Вторая', '+79120000002', 'Вопрос про абонемент; и ещё один вопрос');
 
-  const list = (await call(s.base, '/api/admin/state', { token })).data.applications;
+  const list = (await call(s.base, '/api/admin/state')).data.applications;
   const app1 = list.find((a) => a.publicId === p1);
   assert.ok(app1);
 
-  const patched = await call(s.base, `/api/admin/applications/${app1.id}`, { method: 'PATCH', token, body: { status: 'in_progress', adminNote: 'Перезвонили, уточняем детали' } });
+  const patched = await call(s.base, `/api/admin/applications/${app1.id}`, { method: 'PATCH', body: { status: 'in_progress', adminNote: 'Перезвонили, уточняем детали' } });
   assert.equal(patched.status, 200);
   assert.equal(patched.data.application.status, 'in_progress');
   assert.equal(patched.data.application.adminNote, 'Перезвонили, уточняем детали');
   assert.deepEqual(patched.data.application.statusHistory.map((h) => h.status), ['new', 'in_progress']);
 
-  const badStatus = await call(s.base, `/api/admin/applications/${app1.id}`, { method: 'PATCH', token, body: { status: 'hacked' } });
+  const badStatus = await call(s.base, `/api/admin/applications/${app1.id}`, { method: 'PATCH', body: { status: 'hacked' } });
   assert.equal(badStatus.status, 400);
 
-  const csvFetch = await fetch(s.base + '/api/admin/applications.csv', { headers: { Authorization: 'Bearer ' + token, Accept: 'text/csv' } });
+  const csvFetch = await fetch(s.base + '/api/admin/applications.csv', { headers: { Accept: 'text/csv' } });
   assert.equal(csvFetch.status, 200);
   assert.match(csvFetch.headers.get('content-type'), /text\/csv/);
   assert.match(csvFetch.headers.get('content-disposition'), /attachment; filename="applications-\d{4}-\d{2}-\d{2}\.csv"/);
@@ -205,15 +194,12 @@ test('Обращения: статусы, заметки, удаление и CS
   assert.ok(csvText.includes('"Вопрос про абонемент; и ещё один вопрос"'), 'точка с запятой в тексте экранируется кавычками');
   assert.ok(csvText.includes('В работе'));
 
-  const csvNoAuth = await call(s.base, '/api/admin/applications.csv');
-  assert.equal(csvNoAuth.status, 401);
-
   const app2 = list.find((a) => a.publicId === p2);
-  const del = await call(s.base, `/api/admin/applications/${app2.id}`, { method: 'DELETE', token });
+  const del = await call(s.base, `/api/admin/applications/${app2.id}`, { method: 'DELETE' });
   assert.equal(del.status, 200);
-  const delAgain = await call(s.base, `/api/admin/applications/${app2.id}`, { method: 'DELETE', token });
+  const delAgain = await call(s.base, `/api/admin/applications/${app2.id}`, { method: 'DELETE' });
   assert.equal(delAgain.status, 404);
-  const after = (await call(s.base, '/api/admin/state', { token })).data.applications;
+  const after = (await call(s.base, '/api/admin/state')).data.applications;
   assert.equal(after.length, 1);
   assert.equal(after[0].publicId, p1);
 });
@@ -222,18 +208,14 @@ test('Загрузка изображений: проверка типа, раз
   const s = await startApp();
   t.after(() => s.close());
 
-  const noAuth = await call(s.base, '/api/admin/upload', { method: 'POST', body: { dataUrl: 'data:image/png;base64,' + PNG_1X1 } });
-  assert.equal(noAuth.status, 401);
-
-  const token = await login(s.base);
-  const badMime = await call(s.base, '/api/admin/upload', { method: 'POST', token, body: { dataUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' } });
+  const badMime = await call(s.base, '/api/admin/upload', { method: 'POST', body: { dataUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' } });
   assert.equal(badMime.status, 400);
 
-  const fakePng = await call(s.base, '/api/admin/upload', { method: 'POST', token, body: { dataUrl: 'data:image/png;base64,' + Buffer.from('this is definitely not a png file').toString('base64') } });
+  const fakePng = await call(s.base, '/api/admin/upload', { method: 'POST', body: { dataUrl: 'data:image/png;base64,' + Buffer.from('this is definitely not a png file').toString('base64') } });
   assert.equal(fakePng.status, 400);
   assert.match(fakePng.data.error, /не похоже на изображение/);
 
-  const ok = await call(s.base, '/api/admin/upload', { method: 'POST', token, body: { dataUrl: 'data:image/png;base64,' + PNG_1X1 } });
+  const ok = await call(s.base, '/api/admin/upload', { method: 'POST', body: { dataUrl: 'data:image/png;base64,' + PNG_1X1 } });
   assert.equal(ok.status, 200);
   assert.match(ok.data.url, /^\/uploads\/[a-f0-9]{24}\.png$/);
 
@@ -245,7 +227,7 @@ test('Загрузка изображений: проверка типа, раз
   assert.deepEqual(bytes, Buffer.from(PNG_1X1, 'base64'));
 
   // повторная загрузка того же файла не создаёт дубликат
-  const again = await call(s.base, '/api/admin/upload', { method: 'POST', token, body: { dataUrl: 'data:image/png;base64,' + PNG_1X1 } });
+  const again = await call(s.base, '/api/admin/upload', { method: 'POST', body: { dataUrl: 'data:image/png;base64,' + PNG_1X1 } });
   assert.equal(again.data.url, ok.data.url);
 
   const traversal = await fetch(s.base + '/uploads/..%2Fcontent.json');
@@ -285,7 +267,12 @@ test('SEO, мета-теги, robots, sitemap и статика', async (t) => {
   const admin = await htmlGet(s.base, '/admin');
   assert.equal(admin.status, 200);
   assert.match(admin.headers.get('x-robots-tag') || '', /noindex/);
-  assert.ok((await admin.text()).includes('Панель управления'));
+  const adminHtml = await admin.text();
+  assert.ok(adminHtml.includes('Панель управления'));
+  assert.equal(adminHtml.includes('progress-demo'), false, 'в разметке панели нет паролей');
+  assert.equal(adminHtml.includes('demo-hint-slot'), false);
+  const adminHtmlFile = await htmlGet(s.base, '/admin.html');
+  assert.equal(adminHtmlFile.status, 200);
 
   const robots = await (await fetch(s.base + '/robots.txt')).text();
   assert.ok(robots.includes('Disallow: /admin'));
@@ -305,23 +292,4 @@ test('SEO, мета-теги, robots, sitemap и статика', async (t) => {
     const res = await fetch(s.base + badPath);
     assert.equal(res.status, 404, 'закрытый путь: ' + badPath);
   }
-});
-
-test('Подсказка о демо-пароле показывается только при пароле по умолчанию', async (t) => {
-  const prev = process.env.ADMIN_PASSWORD;
-  process.env.ADMIN_PASSWORD = '';
-  t.after(() => { if (prev === undefined) delete process.env.ADMIN_PASSWORD; else process.env.ADMIN_PASSWORD = prev; });
-
-  const demo = await startApp({ adminPassword: undefined });
-  t.after(() => demo.close());
-  const demoAdmin = await (await fetch(demo.base + '/admin')).text();
-  assert.ok(demoAdmin.includes('progress-demo'), 'подсказка демо-пароля внедрена сервером');
-  assert.ok(demoAdmin.includes('ADMIN_PASSWORD'));
-  assert.equal(demo.app.config.usingDefaultPassword, true);
-
-  const custom = await startApp({ adminPassword: 'super-secret-pass' });
-  t.after(() => custom.close());
-  const customAdmin = await (await fetch(custom.base + '/admin')).text();
-  assert.equal(customAdmin.includes('progress-demo'), false, 'при своём пароле подсказки нет');
-  assert.equal(custom.app.config.usingDefaultPassword, false);
 });

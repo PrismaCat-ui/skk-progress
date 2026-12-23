@@ -12,7 +12,6 @@
   var origFetch = window.fetch.bind(window);
   var LS_CONTENT = 'skk_demo_content_v1';
   var LS_APPS = 'skk_demo_apps_v1';
-  var DEMO_PASSWORD_HINT = 'progress-demo';
 
   var DAYS = [
     { id: 1, short: 'Пн', label: 'Понедельник' }, { id: 2, short: 'Вт', label: 'Вторник' }, { id: 3, short: 'Ср', label: 'Среда' },
@@ -83,7 +82,7 @@
 
   function metaInfo() {
     return {
-      defaultPasswordInUse: false,
+      openAccess: true,
       telegramConfigured: false,
       demoMode: true,
       version: content.version || 1,
@@ -94,11 +93,6 @@
   function statusLabel(id) {
     var found = OPTIONS.applicationStatuses.filter(function (s) { return s.id === id; })[0];
     return found ? found.label : id;
-  }
-  function authToken(init, input) {
-    var headers = (init && init.headers) || (input && input.headers) || {};
-    if (typeof headers.get === 'function') return headers.get('Authorization') || headers.get('authorization') || '';
-    return headers.Authorization || headers.authorization || '';
   }
   function readBody(init) {
     if (!init || !init.body) return {};
@@ -129,10 +123,8 @@
     return '\uFEFF' + rows.join('\r\n');
   }
 
-  async function handleApi(pathname, method, init, input) {
+  async function handleApi(pathname, method, init) {
     await ready;
-    var token = authToken(init, input);
-    var isAdmin = /^Bearer demo-/.test(token);
 
     if (pathname === '/api/health' && method === 'GET') return json(200, { ok: true, service: 'skk-progress', demoMode: true });
     if (pathname === '/api/content' && method === 'GET') return json(200, { ok: true, content: content });
@@ -167,16 +159,6 @@
       persistApps();
       return json(201, { ok: true, publicId: app.publicId, createdAt: at });
     }
-
-    if (pathname === '/api/admin/login' && method === 'POST') {
-      var body = readBody(init);
-      if (!body.password || String(body.password).length < 1) return json(401, { ok: false, error: 'Введите пароль' });
-      var newToken = 'demo-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-      return json(200, { ok: true, token: newToken, expiresIn: 43200, meta: metaInfo() });
-    }
-    if (pathname === '/api/admin/logout' && method === 'POST') return json(200, { ok: true });
-
-    if (pathname.indexOf('/api/admin/') === 0 && !isAdmin) return json(401, { ok: false, error: 'Требуется вход в панель управления' });
 
     if (pathname === '/api/admin/state' && method === 'GET') {
       return json(200, { ok: true, content: content, applications: applications.slice().sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); }), meta: metaInfo() });
@@ -243,7 +225,7 @@
     var pathname = rawUrl;
     try { pathname = new URL(rawUrl, location.href).pathname; } catch (e) { /* оставляем как есть */ }
     if (pathname.indexOf('/api/') !== 0) return origFetch(input, init);
-    return handleApi(pathname, method, options, input).catch(function (err) {
+    return handleApi(pathname, method, options).catch(function (err) {
       return json(500, { ok: false, error: 'Ошибка демо-режима: ' + (err && err.message ? err.message : 'неизвестная ошибка') });
     });
   };

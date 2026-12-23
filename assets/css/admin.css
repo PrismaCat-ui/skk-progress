@@ -24,41 +24,6 @@ h1, h2, h3, p { margin: 0; }
 @keyframes atoastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 /* ==========================================================================
-   Вход
-   ========================================================================== */
-.login {
-  position: relative; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; overflow: hidden;
-  background:
-    radial-gradient(900px 480px at 84% 8%, rgba(0, 169, 224, .32), transparent 62%),
-    radial-gradient(640px 420px at 0% 100%, rgba(224, 38, 46, .2), transparent 60%),
-    linear-gradient(135deg, #071430 0%, #0c2149 55%, #112d63 100%);
-}
-.login__bg { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.login__bg span { position: absolute; left: -12%; width: 124%; height: 70px; transform: rotate(-12deg); border-radius: 6px; }
-.login__bg span:nth-child(1) { top: 14%; background: rgba(0, 180, 240, .1); }
-.login__bg span:nth-child(2) { top: 23%; height: 26px; background: rgba(224, 38, 46, .18); }
-.login__bg span:nth-child(3) { top: 74%; height: 100px; background: rgba(255, 255, 255, .04); }
-.login__card {
-  position: relative; z-index: 1; width: min(430px, 100%); background: #fff; border-radius: 24px; padding: 34px 32px 24px;
-  box-shadow: 0 34px 90px rgba(0, 0, 0, .4); animation: apop .25s ease;
-}
-.login__logo { display: inline-flex; background: #fff; margin-bottom: 16px; }
-.login__logo img { height: 52px; width: auto; }
-.login__title { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-weight: 600; text-transform: uppercase; font-size: 30px; line-height: 1.05; letter-spacing: .02em; color: #0b1b3f; }
-.login__sub { color: #73849f; font-size: 14px; margin: 6px 0 22px; }
-.apass { position: relative; }
-.apass .ainput { padding-right: 46px; }
-.apass__toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; background: transparent; border-radius: 8px; display: grid; place-items: center; cursor: pointer; color: #73849f; }
-.apass__toggle:hover { background: #eef3fa; color: #0b1b3f; }
-.login__hint { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; padding: 11px 13px; border-radius: 12px; background: #fff7e6; border: 1px solid #f2d9a2; color: #6a4a08; font-size: 13px; line-height: 1.5; }
-.login__hint .icon, .login__hint svg { flex-shrink: 0; margin-top: 2px; }
-.login__hint code { background: rgba(0, 0, 0, .07); padding: 1px 5px; border-radius: 5px; font-size: 12px; font-weight: 600; }
-.login__foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 20px; padding-top: 16px; border-top: 1px solid #e6edf6; font-size: 13px; color: #8493ad; }
-.login__foot a { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #22375e; }
-.login__foot a:hover { color: #008fc7; }
-.login__foot a .icon { width: 15px; height: 15px; }
-
-/* ==========================================================================
    Каркас
    ========================================================================== */
 .ashell { min-height: 100vh; }
@@ -86,10 +51,9 @@ h1, h2, h3, p { margin: 0; }
 .anav__link.is-active .icon { opacity: 1; color: #5fd6ff; }
 .anav__badge { margin-left: auto; background: #e0262e; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; line-height: 1.35; }
 .aside__foot { padding: 12px 12px 16px; border-top: 1px solid rgba(255, 255, 255, .08); display: flex; flex-direction: column; gap: 2px; }
-.aside__site, .aside__logout { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: #c7d5ee; background: none; border: 0; cursor: pointer; text-align: left; transition: background .15s, color .15s; }
-.aside__site .icon, .aside__logout .icon { width: 16px; height: 16px; }
-.aside__site:hover, .aside__logout:hover { background: rgba(255, 255, 255, .08); color: #fff; }
-.aside__logout:hover { color: #ff9ea3; }
+.aside__site { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: #c7d5ee; transition: background .15s, color .15s; }
+.aside__site .icon { width: 16px; height: 16px; }
+.aside__site:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 .ascrim { position: fixed; inset: 0; z-index: 55; background: rgba(7, 20, 48, .5); }
 .amain { margin-left: 268px; min-height: 100vh; display: flex; flex-direction: column; min-width: 0; }
 .atop {

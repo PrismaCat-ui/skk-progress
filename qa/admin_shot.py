@@ -1,4 +1,6 @@
-"""Быстрый визуальный осмотр панели управления: вход, разделы, скриншоты, ошибки консоли."""
+"""Визуальный осмотр панели управления (без входа по паролю): разделы, скриншоты, ошибки консоли.
+Перед запуском можно отправить пару сообщений через публичный API (--seed).
+"""
 import os, sys, json, urllib.request
 from playwright.sync_api import sync_playwright
 
@@ -6,9 +8,8 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:3000'
 EDGE = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shots')
 os.makedirs(OUT, exist_ok=True)
-PASS = os.environ.get('ADMIN_PASSWORD', 'progress-demo')
 
-# создадим пару сообщений через публичный API
+
 def post_message(name, phone, email, message):
     data = json.dumps({'name': name, 'phone': phone, 'email': email, 'message': message, 'consent': True, 'type': 'feedback'}).encode('utf-8')
     req = urllib.request.Request(BASE + '/api/applications', data=data, headers={'Content-Type': 'application/json'})
@@ -18,6 +19,7 @@ def post_message(name, phone, email, message):
     except Exception as e:
         print('post_message failed:', e)
         return None
+
 
 def main():
     if '--seed' in sys.argv:
@@ -33,17 +35,6 @@ def main():
         page.on('console', lambda m: errors.append('console: ' + m.text) if m.type == 'error' else None)
 
         page.goto(BASE + '/admin', wait_until='networkidle')
-        page.wait_for_timeout(300)
-        page.screenshot(path=os.path.join(OUT, 'admin-login.jpg'), type='jpeg', quality=80)
-        print('login title:', page.title(), '| hint present:', page.locator('.login__hint').count())
-
-        page.fill('#login-password', 'wrong-pass')
-        page.click('#login-submit')
-        page.wait_for_timeout(500)
-        print('wrong pass error:', page.locator('#login-error').inner_text())
-
-        page.fill('#login-password', PASS)
-        page.click('#login-submit')
         page.wait_for_selector('.ashell', timeout=8000)
         page.wait_for_timeout(500)
         page.screenshot(path=os.path.join(OUT, 'admin-dashboard.jpg'), type='jpeg', quality=78)
@@ -62,6 +53,7 @@ def main():
                 errors.clear()
         ctx.close()
         browser.close()
+
 
 if __name__ == '__main__':
     main()

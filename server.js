@@ -26,8 +26,6 @@ function loadEnvFile() {
 loadEnvFile();
 
 const ROOT = __dirname;
-const DEFAULT_PASSWORD = 'progress-demo';
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const JSON_BODY_LIMIT = 64 * 1024;
 const CONTENT_BODY_LIMIT = 3 * 1024 * 1024;
 const UPLOAD_BODY_LIMIT = 9 * 1024 * 1024;
@@ -122,20 +120,6 @@ function sendText(res, status, text, extraHeaders, headOnly) {
   res.end(headOnly ? undefined : body);
 }
 
-function safeEqual(a, b) {
-  const bufA = Buffer.from(String(a), 'utf8');
-  const bufB = Buffer.from(String(b), 'utf8');
-  if (bufA.length !== bufB.length) {
-    crypto.timingSafeEqual(bufB, bufB);
-    return false;
-  }
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
-function iconKey() {
-  return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 8.8-8.8M17 6l3 3M14 9l2 2"/></svg>';
-}
-
 /* ---------- уведомления и CSV ---------- */
 function readBody(req, limitBytes, expectJson) {
   return new Promise((resolve, reject) => {
@@ -183,8 +167,6 @@ function resolveConfig(overrides) {
     if (env !== undefined && env !== '') return env;
     return fallback;
   };
-  const adminPassword = String(pick('adminPassword', 'ADMIN_PASSWORD', DEFAULT_PASSWORD));
-  const usingDefaultPassword = o.adminPassword === undefined && !process.env.ADMIN_PASSWORD;
   const telegramBotToken = String(pick('telegramBotToken', 'TELEGRAM_BOT_TOKEN', '')).trim();
   const telegramChatId = String(pick('telegramChatId', 'TELEGRAM_CHAT_ID', '')).trim();
   return {
@@ -192,8 +174,6 @@ function resolveConfig(overrides) {
     dataDir: path.resolve(String(pick('dataDir', 'SKK_DATA_DIR', path.join(ROOT, 'data')))),
     port: Number(pick('port', 'PORT', 3000)) || 3000,
     host: String(pick('host', 'HOST', '0.0.0.0')),
-    adminPassword,
-    usingDefaultPassword,
     telegramBotToken,
     telegramChatId,
     telegramApiBase: String(pick('telegramApiBase', 'TELEGRAM_API_BASE', 'https://api.telegram.org')).replace(/\/+$/, ''),
@@ -210,7 +190,6 @@ function createApp(overrides) {
   const state = {
     content: null,
     applications: [],
-    sessions: new Map(),
     rateBuckets: new Map(),
     uploadsDir: path.join(config.dataDir, 'uploads'),
     contentFile: path.join(config.dataDir, 'content.json'),
@@ -311,25 +290,6 @@ function createApp(overrides) {
       for (const [k, v] of state.rateBuckets) { if (v.resetAt <= now) state.rateBuckets.delete(k); }
     }
     return { allowed: bucket.count <= limit, retryAfter: Math.ceil((bucket.resetAt - now) / 1000) };
-  }
-
-  /* ----- сессии администратора ----- */
-  function createAdminSession() {
-    const token = crypto.randomBytes(32).toString('hex');
-    state.sessions.set(token, Date.now() + SESSION_TTL_MS);
-    return token;
-  }
-
-  function requireAdmin(req) {
-    const header = String(req.headers['authorization'] || '');
-    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-    const expiresAt = token ? state.sessions.get(token) : 0;
-    if (!token || !expiresAt || expiresAt < Date.now()) {
-      if (token) state.sessions.delete(token);
-      throw new HttpError(401, 'Требуется вход в панель управления');
-    }
-    state.sessions.set(token, Date.now() + SESSION_TTL_MS);
-    return token;
   }
 
   /* ----- SEO ----- */
@@ -511,7 +471,7 @@ function createApp(overrides) {
   /* ----- админ API ----- */
   function metaInfo() {
     return {
-      defaultPasswordInUse: config.usingDefaultPassword,
+      openAccess: true,
       telegramConfigured: config.telegramEnabled,
       version: state.content.version,
       updatedAt: state.content.updatedAt,
@@ -526,39 +486,12 @@ function createApp(overrides) {
     };
   }
 
-  async function handleAdminLogin(req, res) {
-    const ip = clientIp(req);
-    const limit = rateLimit(`login:${ip}`, 8, 10 * 60 * 1000);
-    if (!limit.allowed) {
-      sendJson(res, 429, { ok: false, error: `Слишком много попыток входа. Попробуйте через ${Math.ceil(limit.retryAfter / 60)} мин.` }, { 'Retry-After': String(limit.retryAfter) });
-      return;
-    }
-    const body = await readBody(req, JSON_BODY_LIMIT, true);
-    const password = typeof body.password === 'string' ? body.password : '';
-    if (!password || !safeEqual(password, config.adminPassword)) {
-      sendJson(res, 401, { ok: false, error: 'Неверный пароль' });
-      return;
-    }
-    state.rateBuckets.delete(`login:${ip}`);
-    const token = createAdminSession();
-    sendJson(res, 200, { ok: true, token, expiresIn: Math.floor(SESSION_TTL_MS / 1000), meta: metaInfo() });
-  }
-
-  function handleAdminLogout(req, res) {
-    const header = String(req.headers['authorization'] || '');
-    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-    if (token) state.sessions.delete(token);
-    sendJson(res, 200, { ok: true });
-  }
-
   function handleAdminState(req, res) {
-    requireAdmin(req);
     sortApplications();
     sendJson(res, 200, { ok: true, content: state.content, applications: state.applications, meta: metaInfo() });
   }
 
   async function handleAdminContentSave(req, res) {
-    requireAdmin(req);
     const body = await readBody(req, CONTENT_BODY_LIMIT, true);
     const baseVersion = Number(body.baseVersion);
     if (!Number.isInteger(baseVersion) || baseVersion !== state.content.version) {
@@ -581,7 +514,6 @@ function createApp(overrides) {
   }
 
   async function handleAdminApplicationUpdate(req, res, id) {
-    requireAdmin(req);
     const body = await readBody(req, JSON_BODY_LIMIT, true);
     const app = state.applications.find((a) => a.id === id || a.publicId === id);
     if (!app) throw new HttpError(404, 'Заявка не найдена');
@@ -606,7 +538,6 @@ function createApp(overrides) {
   }
 
   async function handleAdminApplicationDelete(req, res, id) {
-    requireAdmin(req);
     const idx = state.applications.findIndex((a) => a.id === id || a.publicId === id);
     if (idx < 0) throw new HttpError(404, 'Заявка не найдена');
     const [removed] = state.applications.splice(idx, 1);
@@ -623,7 +554,6 @@ function createApp(overrides) {
   }
 
   function handleAdminApplicationsCsv(req, res) {
-    requireAdmin(req);
     sortApplications();
     const header = ['Номер', 'Дата создания', 'Статус', 'Имя', 'Телефон', 'E-mail', 'Сообщение', 'Заметка администратора'];
     const rows = [header.map(csvCell).join(';')];
@@ -645,7 +575,6 @@ function createApp(overrides) {
   }
 
   async function handleAdminUpload(req, res) {
-    requireAdmin(req);
     const body = await readBody(req, UPLOAD_BODY_LIMIT, true);
     const dataUrl = typeof body.dataUrl === 'string' ? body.dataUrl : '';
     const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
@@ -683,16 +612,6 @@ function createApp(overrides) {
     if (pathname === '/api/applications') {
       if (method !== 'POST') { sendJson(res, 405, { ok: false, error: 'Метод не поддерживается' }, { Allow: 'POST' }); return; }
       await handleCreateApplication(req, res);
-      return;
-    }
-    if (pathname === '/api/admin/login') {
-      if (method !== 'POST') { sendJson(res, 405, { ok: false, error: 'Метод не поддерживается' }, { Allow: 'POST' }); return; }
-      await handleAdminLogin(req, res);
-      return;
-    }
-    if (pathname === '/api/admin/logout') {
-      if (method !== 'POST') { sendJson(res, 405, { ok: false, error: 'Метод не поддерживается' }, { Allow: 'POST' }); return; }
-      handleAdminLogout(req, res);
       return;
     }
     if (pathname === '/api/admin/state') {
@@ -805,11 +724,9 @@ function createApp(overrides) {
         sendHtml(req, res, rendered.html, 200, { 'Cache-Control': 'no-store' });
         return;
       }
-      // панель управления
+      // панель управления (доступ открыт без пароля)
       if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin.html') {
-        const hint = '<div class="login__hint">' + iconKey() + '<span>Демо-режим: пароль администратора <code>' + DEFAULT_PASSWORD + '</code>. Перед публикацией задайте свой пароль в <code>.env</code> (переменная <code>ADMIN_PASSWORD</code>).</span></div>';
-        const html = state.adminTemplate.replace('<!--DEMO_HINT-->', config.usingDefaultPassword ? hint : '');
-        sendHtml(req, res, html, 200, { 'X-Robots-Tag': 'noindex, nofollow' });
+        sendHtml(req, res, state.adminTemplate, 200, { 'X-Robots-Tag': 'noindex, nofollow' });
         return;
       }
 
@@ -874,13 +791,9 @@ async function start() {
     console.log('');
     console.log('  МАУ СКК «Прогресс» · сервер запущен');
     console.log(`  Сайт:              http://localhost:${config.port}/`);
-    console.log(`  Админ-панель:      http://localhost:${config.port}/admin`);
+    console.log(`  Админ-панель:      http://localhost:${config.port}/admin  (без пароля)`);
     console.log(`  Данные:            ${config.dataDir}`);
     console.log(`  Telegram:          ${config.telegramEnabled ? 'уведомления о сообщениях включены' : 'не настроены — обращения видны в админ-панели'}`);
-    if (config.usingDefaultPassword) {
-      console.log(`  ВНИМАНИЕ: ADMIN_PASSWORD не задан, используется демо-пароль "${DEFAULT_PASSWORD}".`);
-      console.log('  Перед публикацией создайте .env (см. .env.example) и укажите надёжный пароль.');
-    }
     console.log('');
   });
   server.on('error', (err) => {
@@ -895,4 +808,4 @@ if (require.main === module) {
   start().catch((err) => { console.error(err); process.exitCode = 1; });
 }
 
-module.exports = { createApp, start, DEFAULT_PASSWORD, DEFAULT_ALIAS: 'progress-demo' };
+module.exports = { createApp, start };

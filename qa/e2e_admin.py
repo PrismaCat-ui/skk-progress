@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SHOTS = os.path.join(HERE, 'shots')
 PROJ = os.path.dirname(HERE)
 os.makedirs(SHOTS, exist_ok=True)
-PASS = os.environ.get('ADMIN_PASSWORD', 'progress-demo')
+PASS = os.environ.get('ADMIN_PASSWORD', '')  # пароль не используется: панель открыта без входа
 UPLOAD_SRC = os.path.join(PROJ, 'assets', 'img', 'objects', 'fok.webp')
 
 failures = []
@@ -19,14 +19,10 @@ def check(cond, msg):
         print('  FAIL', msg)
         failures.append(msg)
 
-def login_ui(page):
+def open_admin(page):
     page.goto(BASE + '/admin', wait_until='networkidle')
-    if page.locator('.ashell').count():
-        return
-    page.fill('#login-password', PASS)
-    page.click('#login-submit')
     page.wait_for_selector('.ashell', timeout=8000)
-    page.wait_for_timeout(300)
+    page.wait_for_timeout(350)
 
 def wait_toast(page, text_part, timeout=6000):
     page.locator('.atoast', has_text=text_part).first.wait_for(timeout=timeout)
@@ -62,14 +58,11 @@ def main():
         page.screenshot(path=os.path.join(SHOTS, 'feedback-success.png'), type='png')
         check(page.locator('#faq .faq__item').count() >= 5, 'на странице контактов есть блок частых вопросов')
 
-        print('== Вход в панель управления ==')
+        print('== Вход в панель управления (без пароля) ==')
+        errors.clear()
         page.goto(BASE + '/admin', wait_until='networkidle')
-        page.wait_for_timeout(250)
-        check(page.locator('.login__card').count() == 1, 'показана форма входа')
-        page.fill('#login-password', PASS)
-        page.click('#login-submit')
-        page.wait_for_selector('.ashell', timeout=8000)
         page.wait_for_timeout(350)
+        check(page.locator('.login').count() == 0 and page.locator('.ashell').count() == 1, 'панель открывается сразу, без формы входа')
         check(page.locator('#admin-title').inner_text().upper() == 'ОБЗОР', 'открыт обзор панели')
         check(page.locator('.astat').count() == 4, 'на обзоре 4 показателя')
         page.screenshot(path=os.path.join(SHOTS, 'e2e-dashboard.jpg'), type='jpeg', quality=76)
@@ -287,7 +280,7 @@ def main():
         m_errors = []
         mp.on('pageerror', lambda e: m_errors.append(str(e)))
         mp.on('console', lambda mmsg: m_errors.append(mmsg.text) if mmsg.type == 'error' else None)
-        login_ui(mp)
+        open_admin(mp)
         mp.wait_for_timeout(350)
         sw = mp.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         check(sw <= 1, f'обзор на мобильном без горизонтальной прокрутки (overflow={sw})')

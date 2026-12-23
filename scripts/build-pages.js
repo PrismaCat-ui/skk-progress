@@ -22,7 +22,6 @@ const SITE_URL = String(process.env.PAGES_URL || 'https://prismacat-ui.github.io
 
 const TITLE = 'МАУ СКК «Прогресс» — официальный сайт';
 const DESCRIPTION = 'Спортивно-культурный комплекс «Прогресс» в Глазове: ледовая арена, бассейн, стадион, спортивная школа, афиша, расписание и контакты. г. Глазов, ул. Кирова, 38.';
-const DEMO_HINT = '<div class="login__hint"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 8.8-8.8M17 6l3 3M14 9l2 2"/></svg><span><b>Демо-режим GitHub Pages.</b> Войдите с любым паролем (например, <code>progress-demo</code>). Изменения контента и обращения сохраняются только в вашем браузере.</span></div>';
 
 function esc(v) {
   return String(v).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -72,9 +71,8 @@ async function main() {
   const notFound = index.replace('<script src="/assets/js/static-api.js"></script>', adminRedirect + '\n  <script src="/assets/js/static-api.js"></script>');
   await fsp.writeFile(path.join(OUT, '404.html'), notFound, 'utf8');
 
-  // 4. admin.html с подсказкой демо-режима
+  // 4. admin.html (без пароля; в статической сборке подключаем демо-API)
   let admin = await fsp.readFile(path.join(ROOT, 'admin.html'), 'utf8');
-  admin = admin.replace('<!--DEMO_HINT-->', () => DEMO_HINT);
   admin = injectScript(admin, '<script src="/assets/js/static-api.js"></script>', '<script src="/assets/js/admin.js" defer></script>');
   await fsp.writeFile(path.join(OUT, 'admin.html'), admin, 'utf8');
 

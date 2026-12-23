@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const { startApp, call, login } = require('./helpers.js');
+const { startApp, call } = require('./helpers.js');
 
 function startMockTelegram(mode) {
   const requests = [];
@@ -50,8 +50,7 @@ test('Telegram: уведомление о сообщении отправляе�
   assert.ok(req.body.text.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), 'HTML в сообщении экранируется');
   assert.equal(req.body.text.includes('<script>'), false);
 
-  const token = await login(s.base);
-  const state = await call(s.base, '/api/admin/state', { token });
+  const state = await call(s.base, '/api/admin/state');
   const app = state.data.applications.find((a) => a.publicId === res.data.publicId);
   assert.equal(app.notification.telegram, 'sent');
   assert.equal(app.notification.error, null);
@@ -68,8 +67,7 @@ test('Telegram: ошибка отправки не мешает принять �
   const res = await call(s.base, '/api/applications', { method: 'POST', body: MESSAGE });
   assert.equal(res.status, 201);
 
-  const token = await login(s.base);
-  const state = await call(s.base, '/api/admin/state', { token });
+  const state = await call(s.base, '/api/admin/state');
   const app = state.data.applications.find((a) => a.publicId === res.data.publicId);
   assert.ok(app, 'сообщение сохранено несмотря на ошибку Telegram');
   assert.equal(app.notification.telegram, 'failed');
@@ -82,8 +80,7 @@ test('Telegram: без настроек уведомления пропуска�
   t.after(() => s.close());
   const res = await call(s.base, '/api/applications', { method: 'POST', body: MESSAGE });
   assert.equal(res.status, 201);
-  const token = await login(s.base);
-  const state = await call(s.base, '/api/admin/state', { token });
+  const state = await call(s.base, '/api/admin/state');
   const app = state.data.applications[0];
   assert.equal(app.notification.telegram, 'skipped');
   assert.equal(state.data.meta.telegramConfigured, false);

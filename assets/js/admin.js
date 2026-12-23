@@ -72,18 +72,14 @@
   /* ======================================================================
      Состояние
      ====================================================================== */
-  const TOKEN_KEY = 'skk_admin_token';
   const A = {
-    token: '',
     content: null, applications: [], meta: null, options: null,
     route: { section: 'dashboard', param: '' },
     editor: null,
     tabs: { pages: 'history', school: 'info' },
     appFilter: { status: 'all', type: 'all', q: '' },
     uploadsBusy: 0,
-    confirmResolver: null,
-    loginError: '',
-    loginBusy: false
+    confirmResolver: null
   };
   const els = {};
 
@@ -99,7 +95,6 @@
     const o = opts || {};
     const headers = { Accept: 'application/json' };
     if (o.body !== undefined) headers['Content-Type'] = 'application/json';
-    if (A.token) headers.Authorization = 'Bearer ' + A.token;
     let res;
     try {
       res = await fetch(path, { method: o.method || 'GET', headers, body: o.body !== undefined ? JSON.stringify(o.body) : undefined });
@@ -108,19 +103,7 @@
     }
     let data = {};
     try { data = await res.json(); } catch (err) { data = {}; }
-    if (res.status === 401 && path !== '/api/admin/login') {
-      handleUnauthorized();
-      return { ok: false, status: 401, error: 'Сессия истекла — войдите заново' };
-    }
     return Object.assign({ ok: res.ok, status: res.status, error: data.error || (res.ok ? '' : `Ошибка сервера (${res.status})`) }, data);
-  }
-
-  function handleUnauthorized() {
-    A.token = '';
-    try { sessionStorage.removeItem(TOKEN_KEY); } catch (err) { /* ignore */ }
-    A.content = null;
-    A.editor = null;
-    renderLogin();
   }
 
   /* ======================================================================
@@ -173,84 +156,10 @@
     els.saved.className = 'asaved is-ok';
   }
 
-  /* ======================================================================
-     Вход
-     ====================================================================== */
-  function demoHintHtml() {
-    const slot = document.getElementById('demo-hint-slot');
-    return slot && slot.innerHTML.trim() ? slot.innerHTML : '';
-  }
-
-  function renderLogin() {
-    if (A.editor) A.editor = null;
-    const hint = demoHintHtml();
-    document.getElementById('admin-root').innerHTML = `<div class="login">
-      <div class="login__bg" aria-hidden="true"><span></span><span></span><span></span></div>
-      <div class="login__card">
-        <div class="login__logo"><img src="/assets/img/logo.png" width="196" height="74" alt="МАУ СКК «Прогресс»"></div>
-        <h1 class="login__title">Панель управления</h1>
-        <p class="login__sub">Сайт МАУ СКК «Прогресс» · Глазов</p>
-        <form id="login-form" novalidate>
-          <div class="afield" data-field="password">
-            <label class="alabel" for="login-password">Пароль администратора</label>
-            <div class="apass">
-              <input class="ainput" id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Введите пароль" autofocus>
-              <button type="button" class="apass__toggle" data-login-toggle aria-label="Показать пароль">${icon('eye')}</button>
-            </div>
-            <div class="aerror" id="login-error">${esc(A.loginError || '')}</div>
-          </div>
-          <button type="submit" class="abtn abtn--primary abtn--lg abtn--block" id="login-submit">${A.loginBusy ? 'Проверяем…' : 'Войти в панель'} ${A.loginBusy ? '' : icon('arrowRight')}</button>
-        </form>
-        ${hint}
-        <div class="login__foot"><a href="/">${icon('arrowLeft')} Вернуться на сайт</a><span>Защищённый раздел</span></div>
-      </div>
-    </div>`;
-    const form = document.getElementById('login-form');
-    form.addEventListener('submit', onLoginSubmit);
-    const toggle = document.querySelector('[data-login-toggle]');
-    if (toggle) toggle.addEventListener('click', () => {
-      const input = document.getElementById('login-password');
-      const show = input.type === 'password';
-      input.type = show ? 'text' : 'password';
-      toggle.innerHTML = icon(show ? 'eyeOff' : 'eye');
-      toggle.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
-      input.focus();
-    });
-  }
-
-  async function onLoginSubmit(e) {
-    e.preventDefault();
-    if (A.loginBusy) return;
-    const form = e.currentTarget;
-    const input = form.querySelector('#login-password');
-    const errEl = form.querySelector('#login-error');
-    const btn = form.querySelector('#login-submit');
-    const password = input.value;
-    if (!password) { errEl.textContent = 'Введите пароль'; input.focus(); return; }
-    A.loginBusy = true;
-    btn.disabled = true;
-    btn.textContent = 'Проверяем…';
-    const res = await api('/api/admin/login', { method: 'POST', body: { password } });
-    A.loginBusy = false;
-    if (!res.ok) {
-      btn.disabled = false;
-      btn.innerHTML = `Войти в панель ${icon('arrowRight')}`;
-      A.loginError = res.error || 'Неверный пароль';
-      errEl.textContent = A.loginError;
-      input.select();
-      return;
-    }
-    A.loginError = '';
-    A.token = res.token;
-    try { sessionStorage.setItem(TOKEN_KEY, res.token); } catch (err) { /* ignore */ }
-    const loaded = await loadState();
-    if (loaded) { renderShell(); renderSection(); }
-  }
-
   async function loadState() {
     const res = await api('/api/admin/state');
     if (!res.ok) {
-      if (res.status !== 401) toast(res.error || 'Не удалось загрузить данные', 'error');
+      toast(res.error || 'Не удалось загрузить данные', 'error');
       return false;
     }
     A.content = res.content;
@@ -258,13 +167,6 @@
     A.meta = res.meta;
     A.options = res.meta.options;
     return true;
-  }
-
-  async function doLogout() {
-    const ok = await confirmDialog({ title: 'Выйти из панели?', text: 'Для продолжения работы потребуется снова ввести пароль.', confirmLabel: 'Выйти' });
-    if (!ok) return;
-    try { await api('/api/admin/logout', { method: 'POST' }); } catch (err) { /* ignore */ }
-    handleUnauthorized();
   }
 
   /* ======================================================================
@@ -307,7 +209,6 @@
         </nav>
         <div class="aside__foot">
           <a class="aside__site" href="/" target="_blank" rel="noopener">${icon('external')}<span>Открыть сайт</span></a>
-          <button type="button" class="aside__logout" data-action="logout">${icon('logout')}<span>Выйти</span></button>
         </div>
       </aside>
       <div class="ascrim" data-action="close-side" hidden></div>
@@ -533,8 +434,7 @@
     const publishedNews = c.news.filter((n) => n.published).length;
     const telegram = A.meta.telegramConfigured;
 
-    return `${A.meta.defaultPasswordInUse ? `<div class="anotice anotice--warn">${icon('alert')}<div><b>Используется демо-пароль «progress-demo».</b> Перед публикацией сайта создайте файл <code>.env</code> и задайте в нём надёжный <code>ADMIN_PASSWORD</code> — подробности в README.md.</div></div>` : ''}
-    <div class="astats">
+    return `<div class="astats">
       ${statCard('inbox', 'Новые обращения', newApps.length, 'cyan', '#/applications', newApps.length ? 'Ждут ответа' : 'Все обработаны')}
       ${statCard('folder', 'Всего обращений', A.applications.length, 'navy', '#/applications', 'За всё время работы сайта')}
       ${statCard('file', 'Новости', `${publishedNews} / ${c.news.length}`, 'green', '#/news', 'Опубликовано / всего')}
@@ -711,8 +611,7 @@
 
   async function exportCsv() {
     try {
-      const res = await fetch('/api/admin/applications.csv', { headers: { Authorization: 'Bearer ' + A.token } });
-      if (res.status === 401) { handleUnauthorized(); return; }
+      const res = await fetch('/api/admin/applications.csv');
       if (!res.ok) throw new Error('bad status');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -1058,7 +957,7 @@
         <section class="acard">
           <div class="acard__head"><div><h2>Сервис и резервная копия</h2><p>Служебная информация о сайте</p></div></div>
           <div class="ainfo-rows">
-            <div><span>${icon('key')} Пароль администратора</span><b>${A.meta.defaultPasswordInUse ? 'Демо-пароль (задайте ADMIN_PASSWORD в .env)' : 'Задан через ADMIN_PASSWORD'}</b></div>
+            <div><span>${icon('key')} Доступ к панели</span><b>Открыт без пароля</b></div>
             <div><span>${icon('inbox')} Уведомления в Telegram</span><b>${A.meta.telegramConfigured ? 'Включены' : 'Не настроены (см. README)'}</b></div>
             <div><span>${icon('layers')} Версия контента</span><b>v${esc(A.content.version)} от ${esc(fmtDateTime(A.content.updatedAt))}</b></div>
           </div>
@@ -1553,7 +1452,6 @@
   async function onActionClick(el) {
     const action = el.dataset.action;
     switch (action) {
-      case 'logout': doLogout(); break;
       case 'toggle-side': openSide(); break;
       case 'close-side': closeSide(); break;
       case 'editor-cancel': {
@@ -1654,10 +1552,11 @@
      ====================================================================== */
   async function boot() {
     bindEvents();
-    try { A.token = sessionStorage.getItem(TOKEN_KEY) || ''; } catch (err) { A.token = ''; }
-    if (!A.token) { renderLogin(); return; }
     const ok = await loadState();
-    if (!ok) { if (!A.token) renderLogin(); return; }
+    if (!ok) {
+      document.getElementById('admin-root').innerHTML = '<div class="admin-boot"><p>Не удалось загрузить данные панели. Обновите страницу.</p></div>';
+      return;
+    }
     renderShell();
     renderSection();
   }
