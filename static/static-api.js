@@ -258,8 +258,10 @@
     if (!/^\/admin/.test(location.pathname)) return;
     if (document.getElementById('demo-badge')) return;
     var style = document.createElement('style');
-    style.textContent = '#demo-badge{position:fixed;left:12px;bottom:12px;z-index:400;background:rgba(11,27,63,.94);color:#dbe7fb;font:500 11px/1.45 Inter,system-ui,sans-serif;padding:8px 11px;border-radius:11px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:250px;display:flex;gap:8px;align-items:center}'
-      + '#demo-badge b{color:#fff}#demo-badge button{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:8px;padding:4px 8px;font:inherit;cursor:pointer;white-space:nowrap}#demo-badge button:hover{background:rgba(255,255,255,.24)}@media(max-width:700px){#demo-badge{max-width:210px;font-size:10px;padding:6px 9px}}';
+    style.textContent = '#demo-badge{position:fixed;left:12px;bottom:12px;z-index:400;background:rgba(11,27,63,.94);color:#dbe7fb;font:500 11px/1.45 Inter,system-ui,sans-serif;padding:8px 11px;border-radius:11px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:244px;display:flex;gap:8px;align-items:center}'
+      + '#demo-badge b{color:#fff}#demo-badge button{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:8px;padding:4px 8px;font:inherit;cursor:pointer;white-space:nowrap}#demo-badge button:hover{background:rgba(255,255,255,.24)}'
+      + '.ashell .aside__foot{padding-bottom:104px !important}'
+      + '@media(max-width:700px){#demo-badge{max-width:200px;font-size:10px;padding:6px 9px}}';
     document.head.appendChild(style);
     var badge = document.createElement('div');
     badge.id = 'demo-badge';
